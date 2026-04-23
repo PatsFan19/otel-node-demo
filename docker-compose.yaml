@@ -1,0 +1,41 @@
+version: '3.8'
+
+services:
+
+  # ── OpenTelemetry Collector ──────────────────────────────────────────────
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml
+    ports:
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP  ← your app sends here
+      - "8889:8889"   # Prometheus scrape endpoint
+
+  # ── Jaeger (trace UI) ────────────────────────────────────────────────────
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    ports:
+      - "16686:16686"  # Jaeger UI  →  http://localhost:16686
+      - "14250:14250"
+
+  # ── Prometheus (metrics UI) ──────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./prometheus.yaml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"    # Prometheus UI  →  http://localhost:9090
+
+  # ── Your Node.js app ─────────────────────────────────────────────────────
+  app:
+    build: .
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+      - SERVICE_NAME=otel-node-demo
+      - NODE_ENV=production
+    ports:
+      - "3000:3000"
+    depends_on:
+      - otel-collector
